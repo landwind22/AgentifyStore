@@ -20,7 +20,7 @@ Most AI shopping prototypes trap users inside closed chat walls, leak API keys o
 
 ## How We Built It
 - **Frontend:** React 19, TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Vite 8 (Rolldown), Tailwind CSS v4.
-- **Standalone Runtime (`/runtime.js`, `97.28 kB` raw / `32.04 kB` gzip):** Zero-dependency minified ESM bundle built purely with TypeScript and Web Crypto (`crypto.subtle`) — RFC 8785 JCS, RFC 7515 Ed25519 JWS, ECDSA P-256 AP2 mandates, HOCON parser/compiler, Neuro SAN orchestrator, Otari client, peer federation, WebMCP (`document.modelContext` + `navigator.modelContext` fallback + `AbortSignal`), OWASP ASI prompt-injection/SSRF/secret-pattern guardrails, conformance auditor, and store kit generator.
+- **Standalone Runtime (`/runtime.js`, `97.64 kB` raw / `32.13 kB` gzip):** Zero-dependency minified ESM bundle built purely with TypeScript and Web Crypto (`crypto.subtle`) — RFC 8785 JCS, RFC 7515 Ed25519 JWS, ECDSA P-256 AP2 mandates, HOCON parser/compiler, Neuro SAN orchestrator, Otari client, peer federation, WebMCP (`document.modelContext` + `navigator.modelContext` fallback + `AbortSignal`), OWASP ASI prompt-injection/SSRF/secret-pattern guardrails, conformance auditor, and store kit generator.
 - **Backend & Server Parity:** Vercel Serverless Web Fetch API routes (`api/health.ts`, `api/orders.ts`, `api/mcp.ts`) backed by **Neon Postgres 18** (`@neondatabase/serverless`) with strict Node ESM imports, plus optional Python 3.13 zero-dependency `CodedTool` implementations (`invoke(args, sly_data)`) and MCP JSON-RPC 2.0 server (`stdio` / HTTP) sharing `shared/catalog.json`.
 
 ## Challenges We Ran Into

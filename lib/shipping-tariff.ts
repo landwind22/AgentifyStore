@@ -3,6 +3,11 @@ import { DEFAULT_SHIPPING_OPTION } from '../src/domain/cart.js';
 import { computeSwiftShipQuote } from '../src/domain/shipping.js';
 import type { ShippingQuote } from '../src/domain/types.js';
 
+export const SUPPORTED_SHIPPING_OPTION_IDS: readonly string[] = [
+  DEFAULT_SHIPPING_OPTION.id,
+  ...swiftshipTariffs.rates.map((entry) => entry.id),
+];
+
 export function resolveAuthoritativeShippingQuote(
   shippingOptionId: string,
   totalWeightGrams: number,

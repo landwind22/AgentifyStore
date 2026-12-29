@@ -20,7 +20,10 @@ import {
 } from '../src/domain/types.js';
 import { inspectPromptForInjection } from '../src/runtime/guardrails.js';
 import { containsSecretPattern, SlyDataVault } from '../src/runtime/sly-data.js';
-import { resolveAuthoritativeShippingQuote } from './shipping-tariff.js';
+import {
+  resolveAuthoritativeShippingQuote,
+  SUPPORTED_SHIPPING_OPTION_IDS,
+} from './shipping-tariff.js';
 
 export const MCP_PROTOCOL_VERSION = '2025-11-25';
 
@@ -78,6 +81,12 @@ export const MCP_TOOLS = [
         action: { type: 'string', enum: ['verify_quote', 'finalize_checkout'] },
         cartItems: { type: 'array' },
         negotiatedDiscountCents: { type: 'integer' },
+        shippingOptionId: {
+          type: 'string',
+          enum: SUPPORTED_SHIPPING_OPTION_IDS,
+          default: DEFAULT_SHIPPING_OPTION.id,
+        },
+        shippingLabel: { type: 'string' },
         shippingCents: { type: 'integer' },
         quoteHash: { type: 'string' },
         mandateBundle: { type: 'object' },

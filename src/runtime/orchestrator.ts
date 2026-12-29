@@ -401,8 +401,10 @@ export class AgentifyRuntime {
         const settledQty = new Map(quote.lines.map((line) => [line.productId, line.quantity]));
         this.cart = this.cart
           .map((item) => {
-            const dec = settledQty.get(item.productId) ?? 0;
-            return { productId: item.productId, quantity: item.quantity - dec };
+            const remaining = settledQty.get(item.productId) ?? 0;
+            const consumed = Math.min(item.quantity, remaining);
+            if (consumed > 0) settledQty.set(item.productId, remaining - consumed);
+            return { productId: item.productId, quantity: item.quantity - consumed };
           })
           .filter((item) => item.quantity > 0);
         this.cartVersion += 1;

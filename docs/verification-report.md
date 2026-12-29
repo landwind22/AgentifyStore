@@ -7,7 +7,7 @@ All numbers below come directly from executing commands on branch `feat/hardenin
 | Check | Command | Result |
 |---|---|---|
 | Artifact generation & self-verify | `npm run build:artifacts` | PASS — all store and peer manifests signed and Ed25519 self-verified; UCP advertises `embedded` and live `${SITE_ORIGIN}/mcp` |
-| Standalone runtime bundle | `npm run build:runtime` | PASS — `public/runtime.js` `97,287 B` raw (`32.04 kB` gzip; down from `115,044 B` on `main` via strict-export Rolldown entry whitespace minification), 17/17 exports preserved, 0 bare imports, 0 dynamic `import()` |
+| Standalone runtime bundle | `npm run build:runtime` | PASS — `public/runtime.js` `97,641 B` raw (`32.13 kB` gzip; down from `115,044 B` on `main` via strict-export Rolldown entry whitespace minification), 17/17 exports preserved, 0 bare imports, 0 dynamic `import()` |
 | Production app build (code-split) | `npm run build` | PASS — `index.html` `2.54 kB` (`1.06 kB` gzip), CSS `44.24 kB` (`9.21 kB` gzip), 5 variable WOFF2 subsets, main JS `371.70 kB` (`114.97 kB` gzip) + lazy chunks (`CompareModal` `3.20 kB`, `ProductDetailModal` `3.79 kB`, `PeerFederationPanel` `7.73 kB`, `CartDrawer` `8.25 kB`, `ApprovalGateModal` `14.40 kB`, `OtariObservabilityPanel` `16.36 kB`, `ProtocolInspectorPanel` `24.71 kB`, `StoreGeneratorPanel` `31.31 kB`) |
 | Strict TypeScript | `npm run typecheck` | PASS — 0 errors (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) across `src`, `api`, `lib`, `tests`, `scripts` |
 | Unit, crypto, runtime, guardrails, auditor, generator, DTCG/a11y, Neon ledger, remote `/mcp`, Node ESM import graph & React E2E | `npm test` | PASS — 9/9 files, 63/63 tests in `7.18s` |
@@ -48,7 +48,7 @@ Protocol: 1 full warmup run per side (discarded), then **9 alternating trials** 
 
 Checklist notes:
 - **Limiter:** single-core Web Crypto (Side A) and loopback HTTP + Ed25519 verify (Side B).
-- **Tuning:** production Vite/Rolldown builds (`public/runtime.js` minified to `97,287 B` raw / `32.04 kB` gzip; `dist/`).
+- **Tuning:** production Vite/Rolldown builds (`public/runtime.js` minified to `97,641 B` raw / `32.13 kB` gzip; `dist/`).
 - **Physical limits:** `~3 ms` per op fits single-core Web Crypto and loopback HTTP bounds.
 - **Errors:** `0` across all 450 measured trials.
 - **Work verified:** every Side A trial asserted `done.ok && turn.trace.tokens === 0`; every Side B trial verified both manifest and links Ed25519 signatures.

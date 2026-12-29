@@ -143,7 +143,7 @@ AGENTIFY_SIGNING_JWK='{"kty":"OKP","crv":"Ed25519",...}' npm run build:artifacts
 
 ## Deployment (Vercel / Cloudflare Pages)
 
-- **Database Migration (Required Before Deploying):** Run `npm run db:migrate` against your target `DATABASE_URL` before `vercel --prod` so both `ap2_orders` and `api_rate_limits` exist (the Vercel build does not run migrations automatically). Afterward, verify `GET /api/health` returns HTTP `200` with both tables confirmed.
+- **Database Migration (Required Before Deploying):** Run `npm run db:migrate` against your target database before `vercel --prod` so both `ap2_orders` and `api_rate_limits` exist (the Vercel build does not run migrations automatically). Note that `db:migrate` prefers `DATABASE_URL_UNPOOLED` over `DATABASE_URL` when set (including from `.env.local`), while the deployed API uses `DATABASE_URL` — ensure both variables target the deployment database or unset `DATABASE_URL_UNPOOLED` before migrating. Afterward, verify `GET /api/health` returns HTTP `200` with both tables confirmed.
 - **Vercel**: `vercel.json` is pre-configured with CORS headers, explicit MIME types (`application/ai-catalog+json`, `application/json`, `application/javascript`), and SPA rewrites that never shadow `/.well-known/*`, `/agent-manifest.json`, `/links.json`, `/runtime.js`, `/networks/*`, `/peers/*`, or `/mcp`. Run `vercel --prod`.
 - **Cloudflare Pages**: Build command `npm run build`, output directory `dist`.
 

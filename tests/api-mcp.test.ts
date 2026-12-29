@@ -56,6 +56,16 @@ describe('Remote /mcp JSON-RPC 2.0 endpoint', () => {
     );
     expect(notify.status).toBe(202);
 
+    const toolsList = await handleMcpJsonRpc({ jsonrpc: '2.0', id: 10, method: 'tools/list' });
+    const tools = (toolsList?.['result'] as { tools: { name: string; inputSchema: { properties: Record<string, Record<string, unknown>> } }[] }).tools;
+    const quoteTool = tools.find((t) => t.name === 'verify_checkout_quote');
+    expect(quoteTool?.inputSchema.properties['shippingOptionId']).toMatchObject({
+      type: 'string',
+      default: 'standard_store',
+    });
+    expect(quoteTool?.inputSchema.properties['shippingOptionId']?.['enum']).toContain('eco_ground');
+    expect(quoteTool?.inputSchema.properties['shippingLabel']).toEqual({ type: 'string' });
+
     const search = await handleMcpJsonRpc({
       jsonrpc: '2.0',
       id: 2,
