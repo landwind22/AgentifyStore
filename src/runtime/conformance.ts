@@ -1,4 +1,5 @@
 import { containsPrivateKeyScalar, isPlainObject, verifySignedManifest, type JwksDocument } from '../crypto/jws';
+import { fetchBoundedText, validateHttpOrigin } from './url-safety';
 
 export type ConformanceStatus = 'pass' | 'fail' | 'info';
 
@@ -24,50 +25,14 @@ export interface AuditOptions {
   readonly allowLocalhost?: boolean;
 }
 
-const MAX_MANIFEST_BYTES = 1024 * 1024;
-
-function normalizeHost(hostname: string): string {
-  return hostname.toLowerCase().replace(/^\[|\]$/g, '');
-}
-
-function isLoopbackHost(hostname: string): boolean {
-  const h = normalizeHost(hostname);
-  return h === 'localhost' || h === '127.0.0.1' || h === '::1';
-}
-
-function isPrivateOrMetadataHost(hostname: string): boolean {
-  const h = normalizeHost(hostname);
-  if (h === 'metadata.google.internal' || isLoopbackHost(h)) return true;
-  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) {
-    return true;
-  }
-  const match172 = /^172\.(\d{1,3})\./.exec(h);
-  if (match172 && Number(match172[1]) >= 16 && Number(match172[1]) <= 31) {
-    return true;
-  }
-  return false;
-}
-
 function validateAuditOrigin(originBase: string, allowLocalhost: boolean): string {
   const trimmed = originBase.trim().replace(/\/+$/g, '');
   if (trimmed === '') return '';
-  if (trimmed.includes('\\') || trimmed.startsWith('//')) {
-    throw new Error('Audit origin must be a valid HTTPS URL (or localhost HTTP when enabled)');
-  }
-  const parsed = new URL(trimmed);
-  if (parsed.username || parsed.password) {
-    throw new Error('Audit origin must not contain credentials');
-  }
-  const isLoopback = isLoopbackHost(parsed.hostname);
-  if (parsed.protocol === 'http:') {
-    if (!allowLocalhost || !isLoopback) {
-      throw new Error(`Disallowed audit origin protocol '${parsed.protocol}'; HTTPS is required`);
-    }
-  } else if (parsed.protocol !== 'https:') {
-    throw new Error(`Disallowed audit origin protocol '${parsed.protocol}'; HTTPS is required`);
-  } else if (isPrivateOrMetadataHost(parsed.hostname) && !(allowLocalhost && isLoopback)) {
-    throw new Error(`Private or metadata host '${parsed.hostname}' is blocked`);
-  }
+  const validated = validateHttpOrigin(trimmed, {
+    allowLocalhost,
+    label: 'audit origin',
+  });
+  const parsed = new URL(validated);
   return parsed.origin + parsed.pathname.replace(/\/+$/g, '');
 }
 
@@ -92,34 +57,7 @@ function resolveSameOriginResource(base: string, rawPath: string): string {
   return resolved.toString();
 }
 
-async function fetchTextSafe(
-  url: string,
-  fetchImpl: typeof fetch,
-): Promise<{ ok: true; status: number; text: string; headers: Headers } | { ok: false; detail: string }> {
-  try {
-    const res = await fetchImpl(url, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.status >= 300 && res.status < 400) {
-      return { ok: false, detail: `Unexpected HTTP redirect (${res.status}) for ${url}` };
-    }
-    if (!res.ok) {
-      return { ok: false, detail: `HTTP ${res.status} fetching ${url}` };
-    }
-    const contentLength = Number(res.headers.get('content-length') ?? '0');
-    if (Number.isFinite(contentLength) && contentLength > MAX_MANIFEST_BYTES) {
-      return { ok: false, detail: `Response exceeds ${MAX_MANIFEST_BYTES} byte limit` };
-    }
-    const text = await res.text();
-    if (text.length > MAX_MANIFEST_BYTES) {
-      return { ok: false, detail: `Response exceeds ${MAX_MANIFEST_BYTES} byte limit` };
-    }
-    return { ok: true, status: res.status, text, headers: res.headers };
-  } catch (error) {
-    return { ok: false, detail: error instanceof Error ? error.message : 'Network error' };
-  }
-}
+const fetchTextSafe = fetchBoundedText;
 
 function parseJsonObject(text: string): Record<string, unknown> | null {
   try {
@@ -263,16 +201,24 @@ export async function auditAgenticSite(
   const hasBareImport = runtimeRes.ok
     ? /^\s*(?:import|export)\s*(?:[^'"]*from\s*)?['"][^./]/m.test(runtimeText)
     : true;
-  const runtimeOk = runtimeRes.ok && runtimeText.length > 0 && !hasBareImport;
+  const hasDynamicImport = runtimeRes.ok ? /\bimport\s*\(/.test(runtimeText) : true;
+  const hasPemKey = runtimeRes.ok
+    ? /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:\\n|\r?\n)[A-Za-z0-9+/=]{16,}/.test(runtimeText)
+    : true;
+  const runtimeOk = runtimeRes.ok && runtimeText.length > 0 && !hasBareImport && !hasDynamicImport && !hasPemKey;
   checks.push({
     id: 'browser-runtime',
     stageOneRequired: true,
     label: 'Standalone ESM /runtime.js',
     status: runtimeOk ? 'pass' : 'fail',
     detail: runtimeOk
-      ? `${runtimeText.length.toLocaleString('en-US')} bytes; zero bare static imports`
+      ? `${runtimeText.length.toLocaleString('en-US')} bytes; zero bare or dynamic imports`
       : runtimeRes.ok
-        ? 'Runtime bundle contains bare static import'
+        ? hasPemKey
+          ? 'Runtime bundle contains private key material'
+          : hasDynamicImport
+            ? 'Runtime bundle contains dynamic module import'
+            : 'Runtime bundle contains bare static import'
         : runtimeRes.detail,
   });
 
@@ -327,9 +273,15 @@ export async function auditAgenticSite(
   const cardObj = agentCardRes.ok ? parseJsonObject(agentCardRes.text) : null;
   const cardSig = await verifyWithCleanJwks(cardObj);
   const interfaces = Array.isArray(cardObj?.['supportedInterfaces']) ? cardObj['supportedInterfaces'] : [];
+  const skills = Array.isArray(cardObj?.['skills']) ? cardObj['skills'] : [];
   const cardOk = Boolean(
     cardObj &&
       cardSig.ok &&
+      typeof cardObj['name'] === 'string' &&
+      cardObj['name'].trim().length > 0 &&
+      typeof cardObj['version'] === 'string' &&
+      cardObj['version'].trim().length > 0 &&
+      skills.length > 0 &&
       isNonEmptyStringArray(cardObj['defaultInputModes']) &&
       isNonEmptyStringArray(cardObj['defaultOutputModes']) &&
       interfaces.length > 0 &&
@@ -347,9 +299,9 @@ export async function auditAgenticSite(
     label: 'A2A v1.0 /.well-known/agent-card.json',
     status: cardOk ? 'pass' : 'fail',
     detail: cardOk
-      ? `${interfaces.length} conforming interface(s); Ed25519 verified`
+      ? `${interfaces.length} conforming interface(s), ${skills.length} skill(s); Ed25519 verified`
       : agentCardRes.ok
-        ? cardSig.reason ?? 'Missing A2A 1.0 protocolBinding/protocolVersion/modes'
+        ? cardSig.reason ?? 'Missing A2A 1.0 name/version/skills/protocolBinding/modes'
         : agentCardRes.detail,
   });
 

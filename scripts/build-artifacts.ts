@@ -19,8 +19,9 @@ function loadEnvLocal(): void {
   if (!existsSync(envPath)) return;
   const lines = readFileSync(envPath, 'utf-8').split(/\r?\n/);
   for (const line of lines) {
-    const trimmed = line.trim();
+    let trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('export ')) trimmed = trimmed.slice('export '.length).trim();
     const eq = trimmed.indexOf('=');
     if (eq <= 0) continue;
     const key = trimmed.slice(0, eq).trim();
@@ -31,6 +32,9 @@ function loadEnvLocal(): void {
       ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
     ) {
       value = value.slice(1, -1);
+    } else {
+      const commentIdx = value.indexOf(' #');
+      if (commentIdx !== -1) value = value.slice(0, commentIdx).trim();
     }
     process.env[key] = value;
   }
@@ -425,7 +429,7 @@ async function main(): Promise<void> {
         otariVirtualKey: {
           type: 'http',
           scheme: 'bearer',
-          description: 'Optional client-local Mozilla Otari virtual key (otari-mk-...) stored in browser only.',
+          description: 'Optional client-local Mozilla Otari virtual key (otk_... or otari-mk-...) stored in browser only.',
         },
       },
       jwksUri: '/.well-known/jwks.json',
@@ -449,9 +453,16 @@ async function main(): Promise<void> {
             },
             {
               version: '2026-08-25',
+              spec: 'https://ucp.dev/specs/shopping/a2a',
+              transport: 'a2a',
+              endpoint: '/.well-known/agent-card.json',
+              schema: '/.well-known/agent-card.json',
+            },
+            {
+              version: '2026-08-25',
               spec: 'https://ucp.dev/specs/shopping/mcp',
               transport: 'mcp',
-              endpoint: 'stdio://server.mcp_server',
+              endpoint: `${SITE_ORIGIN}/mcp`,
               schema: 'https://ucp.dev/services/shopping/mcp.openrpc.json',
             },
           ],
