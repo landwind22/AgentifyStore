@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { createUserApprovalMandates } from '../crypto/ap2';
+import { createUserApprovalMandates, verifyApprovalMandates } from '../crypto/ap2';
 import type { ManifestVerificationResult } from '../crypto/jws';
 import { PUBLIC_CATALOG, type CatalogFilter } from '../domain/catalog';
-import type { CartItem, OrderReceipt, ProductId } from '../domain/types';
+import type { CartItem, CheckoutQuote, OrderReceipt, ProductId } from '../domain/types';
 import { AgentifyRuntime, type PendingApprovalRequest, type TraceRecord } from '../runtime/orchestrator';
 import { DEFAULT_OTARI_CONFIG, type OtariPublicConfig } from '../runtime/otari';
 import type { PeerConsentGrant, PeerFirewallReport, PeerLinkDescriptor } from '../runtime/peers';
@@ -58,6 +58,11 @@ export function useAgentifyStore() {
   const [neonSyncedIds, setNeonSyncedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [neonSyncing, setNeonSyncing] = useState(false);
   const [neonNotice, setNeonNotice] = useState<string | null>(null);
+  const [receiptNeonSync, setReceiptNeonSync] = useState<{
+    readonly state: 'idle' | 'syncing' | 'synced' | 'local' | 'error';
+    readonly message: string | null;
+  }>({ state: 'idle', message: null });
+  const lastQuotesByOrderIdRef = useRef(new Map<string, CheckoutQuote>());
   const refreshSeqRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -239,7 +244,10 @@ export function useAgentifyStore() {
     }
   }, []);
 
-  const clearCompletedReceipt = useCallback(() => setCompletedReceipt(null), []);
+  const clearCompletedReceipt = useCallback(() => {
+    setCompletedReceipt(null);
+    setReceiptNeonSync({ state: 'idle', message: null });
+  }, []);
 
   const clearTraces = useCallback(() => {
     runtime.clearTraces();
@@ -279,9 +287,13 @@ export function useAgentifyStore() {
   const addToCart = useCallback(
     (productId: string, quantity = 1) => {
       cartDirtyBeforeHydrateRef.current = true;
-      runtime.addToCart(productId, quantity);
+      const result = runtime.addToCart(productId, quantity);
       void storeRef.current.set(PERSISTENCE_KEYS.cart, runtime.getCart());
       bump();
+      return {
+        clamped: result.clamped,
+        ...(result.error !== undefined ? { error: result.error } : {}),
+      };
     },
     [runtime, bump],
   );
@@ -418,6 +430,8 @@ export function useAgentifyStore() {
 
         const quoteSnapshot = pendingApproval.quote;
         const receiptSnapshot = result.receipt;
+        lastQuotesByOrderIdRef.current.set(receiptSnapshot.orderId, quoteSnapshot);
+        setReceiptNeonSync({ state: 'syncing', message: 'Verifying & recording in Neon Postgres…' });
         void syncOrderToNeon(quoteSnapshot, receiptSnapshot).then((sync) => {
           if (!mountedRef.current) return;
           if (sync.ok) {
@@ -431,11 +445,23 @@ export function useAgentifyStore() {
             setNeonOrders((prev) =>
               prev.some((o) => o.orderId === persisted.orderId) ? prev : [persisted, ...prev],
             );
+            setReceiptNeonSync({
+              state: 'synced',
+              message: `Verified & persisted in Neon Postgres 18 (${persisted.orderId})`,
+            });
             setNeonNotice(`Order ${persisted.orderId} verified & persisted to Neon Postgres.`);
             void refreshNeonLedger();
           } else if (sync.state !== 'offline' && sync.state !== 'unconfigured') {
+            setReceiptNeonSync({
+              state: 'error',
+              message: sync.message ?? 'Order saved locally; Neon sync failed.',
+            });
             setNeonNotice(sync.message ?? 'Order saved locally; Neon sync failed.');
           } else {
+            setReceiptNeonSync({
+              state: 'local',
+              message: 'Saved in local IndexedDB ledger.',
+            });
             setNeonNotice(null);
           }
         });
@@ -446,6 +472,41 @@ export function useAgentifyStore() {
       }
     },
     [pendingApproval, runtime, bump, refreshNeonLedger],
+  );
+
+  const verifyReceiptReplayGuard = useCallback(
+    async (receipt: OrderReceipt): Promise<{ blocked: boolean; detail: string }> => {
+      const quote = lastQuotesByOrderIdRef.current.get(receipt.orderId);
+      if (!quote) {
+        return { blocked: false, detail: 'Quote context unavailable for this session.' };
+      }
+      const localCheck = await verifyApprovalMandates(
+        quote,
+        receipt.mandateBundle,
+        new Set(runtime.getUsedNonces()),
+      );
+      if (localCheck.ok || localCheck.code !== 'REPLAYED_NONCE') {
+        return { blocked: false, detail: `Unexpected local replay result: ${localCheck.ok ? 'allowed' : localCheck.code}` };
+      }
+      if (!neonSyncedIds.has(receipt.orderId)) {
+        return {
+          blocked: true,
+          detail: 'Local ECDSA nonce replay rejected (REPLAYED_NONCE).',
+        };
+      }
+      const remoteRes = await syncOrderToNeon(quote, receipt);
+      if (remoteRes.state === 'conflict') {
+        return {
+          blocked: true,
+          detail: 'Local REPLAYED_NONCE + Neon Postgres 409 REPLAYED_NONCE verified.',
+        };
+      }
+      return {
+        blocked: true,
+        detail: `Local REPLAYED_NONCE verified (remote check: ${remoteRes.state}).`,
+      };
+    },
+    [runtime, neonSyncedIds],
   );
 
   const declineApproval = useCallback(() => {
@@ -644,6 +705,8 @@ export function useAgentifyStore() {
     neonSyncedIds,
     neonSyncing,
     neonNotice,
+    receiptNeonSync,
+    verifyReceiptReplayGuard,
     refreshNeonLedger,
   };
 }

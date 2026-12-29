@@ -98,6 +98,7 @@ export function StorefrontCatalog({
         <form
           toolname="search_catalog"
           tooldescription="Search AgentifyStore hardware catalog by text query, category, or sort order."
+          toolautosubmit="true"
           onSubmit={(e) => e.preventDefault()}
           className="flex flex-col gap-3 sm:flex-row"
         >
