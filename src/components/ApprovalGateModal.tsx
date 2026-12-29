@@ -13,6 +13,7 @@ interface ApprovalGateModalProps {
   readonly error: string | null;
   readonly receiptNeonSync?: {
     readonly state: 'idle' | 'syncing' | 'synced' | 'local' | 'error';
+    readonly orderId?: string;
     readonly message: string | null;
   };
   readonly onVerifyReplayGuard?: (receipt: OrderReceipt) => Promise<{ blocked: boolean; detail: string }>;
@@ -154,7 +155,9 @@ export function ApprovalGateModal({
             <p className="font-mono text-xs break-all">Quote SHA-256: {completedReceipt.quoteHash}</p>
           </div>
 
-          {receiptNeonSync && receiptNeonSync.state !== 'idle' && (
+          {receiptNeonSync &&
+            receiptNeonSync.state !== 'idle' &&
+            (!receiptNeonSync.orderId || receiptNeonSync.orderId === completedReceipt.orderId) && (
             <div
               className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${
                 receiptNeonSync.state === 'synced'

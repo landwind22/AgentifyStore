@@ -16,11 +16,11 @@ Most AI shopping prototypes trap users inside closed chat walls, leak API keys o
 - **Live Remote `/mcp` + Community Ecosystem Tools Built In:**
   1. **Remote Streamable HTTP MCP JSON-RPC 2.0 Endpoint (`/mcp` → `api/mcp.ts`):** Matches `server/mcp_server.py` parity (`initialize`, `tools/list`, `tools/call`, `resources/read` `catalog://products`) with `sly_data`/secret/injection guards and zero `minFloorCents` exposure, linked bidirectionally from `/.well-known/agent-card.json` and `/.well-known/ucp`.
   2. **OAW 0.3 Conformance Auditor (UI + `npm run oaw:check` CLI):** Audits this storefront or any public `https://` Open Agentic Web site across 12 checks covering Stage 1 requirements, Ed25519 JWS provenance, A2A v1.0, UCP `2026-08-25`, ARD 1.0, AgentFacts, and CORS.
-  3. **Agentify Any Store Generator:** Enter any store name, HTTPS domain, discount cap, and product list to compile and Ed25519-sign a **12/12 OAW 0.3-conforming** starter kit (including `ai-catalog.json`, `ard.json`, and `agentfacts.json`) directly in the browser.
+  3. **Agentify Any Store Generator:** Enter any store name, HTTPS domain, discount cap, and product list to compile and Ed25519-sign a starter kit (including `ai-catalog.json`, `ard.json`, and `agentfacts.json`) directly in the browser. Before the conformance audit reaches `12/12`, deploy the standalone `/runtime.js` bundle at the site origin and serve `Access-Control-Allow-Origin: *` on the audited manifest paths.
 
 ## How We Built It
 - **Frontend:** React 19, TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Vite 8 (Rolldown), Tailwind CSS v4.
-- **Standalone Runtime (`/runtime.js`, `95.48 kB` raw / `31.37 kB` gzip):** Zero-dependency minified ESM bundle built purely with TypeScript and Web Crypto (`crypto.subtle`) — RFC 8785 JCS, RFC 7515 Ed25519 JWS, ECDSA P-256 AP2 mandates, HOCON parser/compiler, Neuro SAN orchestrator, Otari client, peer federation, WebMCP (`document.modelContext` + `navigator.modelContext` fallback + `AbortSignal`), OWASP ASI prompt-injection/SSRF/secret-pattern guardrails, conformance auditor, and 12/12 store kit generator.
+- **Standalone Runtime (`/runtime.js`, `97.28 kB` raw / `32.04 kB` gzip):** Zero-dependency minified ESM bundle built purely with TypeScript and Web Crypto (`crypto.subtle`) — RFC 8785 JCS, RFC 7515 Ed25519 JWS, ECDSA P-256 AP2 mandates, HOCON parser/compiler, Neuro SAN orchestrator, Otari client, peer federation, WebMCP (`document.modelContext` + `navigator.modelContext` fallback + `AbortSignal`), OWASP ASI prompt-injection/SSRF/secret-pattern guardrails, conformance auditor, and store kit generator.
 - **Backend & Server Parity:** Vercel Serverless Web Fetch API routes (`api/health.ts`, `api/orders.ts`, `api/mcp.ts`) backed by **Neon Postgres 18** (`@neondatabase/serverless`) with strict Node ESM imports, plus optional Python 3.13 zero-dependency `CodedTool` implementations (`invoke(args, sly_data)`) and MCP JSON-RPC 2.0 server (`stdio` / HTTP) sharing `shared/catalog.json`.
 
 ## Challenges We Ran Into
@@ -32,7 +32,7 @@ Most AI shopping prototypes trap users inside closed chat walls, leak API keys o
 ## Accomplishments
 - 100% open-source MIT reference storefront passing strict CI (`build`, `typecheck`, `63/63` Vitest, `5/5` Python `unittest`, live `verify-dist`, and `oaw:check --dist` `12/12`).
 - `~3.0 ms` median deterministic commerce + AP2 cryptographic verification with zero LLM tokens required for judges to evaluate every flow.
-- Three reusable ecosystem surfaces (`oaw:check` CLI, live remote `/mcp`, and in-browser `Store Generator` emitting 12/12-conforming kits) anyone can run to validate, query, or create Open Agentic Web storefronts.
+- Three reusable ecosystem surfaces (`oaw:check` CLI, live remote `/mcp`, and in-browser `Store Generator` emitting signed starter kits that pass `12/12` once `/runtime.js` and wildcard CORS are deployed) anyone can run to validate, query, or create Open Agentic Web storefronts.
 - Self-hosted variable fonts, strict SHA-256 CSP, and 98–100 Lighthouse scores (Desktop `100/100/100/100`, Mobile `98/100/100/100`, `0` console errors).
 
 ## What's Next
@@ -49,4 +49,4 @@ Most AI shopping prototypes trap users inside closed chat walls, leak API keys o
    - **Sign AP2 Order** → opens the Approval Gate, signs both ECDSA P-256 mandates, persists the receipt in Neon Postgres 18, lets you click **Verify Replay Block** (`409 REPLAYED_NONCE`), and lets you download the verified JSON receipt.
 2. Open **Protocols & Trust** to click **Probe Live /mcp** or inspect A2A/UCP/ARD/AgentFacts signatures.
 3. Open **Otari & Traces** to inspect Prepare/Reason/Evaluate waterfalls (including WebMCP calls), Neon Postgres 18 audit log, or attach an optional Mozilla Otari virtual key (`otk_...` / `otari-mk-...`).
-4. Open **Store Generator** to compile and Ed25519-sign a 12/12-conforming starter kit for any custom store.
+4. Open **Store Generator** to compile and Ed25519-sign a starter kit for any custom store (deploy `/runtime.js` and serve `Access-Control-Allow-Origin: *` on the audited manifest paths to score `12/12`).

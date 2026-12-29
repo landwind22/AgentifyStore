@@ -264,7 +264,6 @@ export async function generateAgenticStoreKit(input: StoreKitInput): Promise<Gen
       services: {
         'dev.ucp.shopping': [
           { version: ucpVer, spec: `${ucpBase}/specs/shopping`, transport: 'embedded', endpoint: '/runtime.js', schema: '/agent-manifest.json' },
-          { version: ucpVer, spec: `${ucpBase}/specs/shopping/a2a`, transport: 'a2a', endpoint: '/.well-known/agent-card.json' },
         ],
       },
       capabilities: {

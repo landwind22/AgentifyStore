@@ -25,6 +25,184 @@ export interface AuditOptions {
   readonly allowLocalhost?: boolean;
 }
 
+const REGEX_PRECEDING_KEYWORDS = new Set([
+  'return',
+  'case',
+  'throw',
+  'typeof',
+  'void',
+  'delete',
+  'in',
+  'instanceof',
+  'new',
+  'yield',
+  'await',
+  'of',
+  'else',
+]);
+
+function isIdentChar(ch: string): boolean {
+  return /[A-Za-z0-9_$]/.test(ch);
+}
+
+function containsDynamicImport(source: string): boolean {
+  const len = source.length;
+  let i = 0;
+  let prevToken = '';
+  let canStartRegex = true;
+  const templateBraceDepths: number[] = [];
+
+  while (i < len) {
+    const ch = source[i]!;
+    const next = source[i + 1];
+
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < len && source[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < len && !(source[i] === '*' && source[i + 1] === '/')) i += 1;
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i += 1;
+      while (i < len) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      prevToken = quote;
+      canStartRegex = false;
+      continue;
+    }
+    if (ch === '`') {
+      i += 1;
+      while (i < len) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '$' && source[i + 1] === '{') {
+          templateBraceDepths.push(0);
+          i += 2;
+          prevToken = '${';
+          canStartRegex = true;
+          break;
+        }
+        if (source[i] === '`') {
+          i += 1;
+          prevToken = '`';
+          canStartRegex = false;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '}' && templateBraceDepths.length > 0) {
+      const top = templateBraceDepths[templateBraceDepths.length - 1]!;
+      if (top === 0) {
+        templateBraceDepths.pop();
+        i += 1;
+        while (i < len) {
+          if (source[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (source[i] === '$' && source[i + 1] === '{') {
+            templateBraceDepths.push(0);
+            i += 2;
+            prevToken = '${';
+            canStartRegex = true;
+            break;
+          }
+          if (source[i] === '`') {
+            i += 1;
+            prevToken = '`';
+            canStartRegex = false;
+            break;
+          }
+          i += 1;
+        }
+        continue;
+      }
+      templateBraceDepths[templateBraceDepths.length - 1] = top - 1;
+    } else if (ch === '{' && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1]! += 1;
+    }
+    if (ch === '/' && canStartRegex) {
+      i += 1;
+      let inClass = false;
+      while (i < len) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '[') inClass = true;
+        else if (source[i] === ']') inClass = false;
+        else if (source[i] === '/' && !inClass) {
+          i += 1;
+          while (i < len && /[a-z]/i.test(source[i]!)) i += 1;
+          break;
+        } else if (source[i] === '\n') {
+          break;
+        }
+        i += 1;
+      }
+      prevToken = '/';
+      canStartRegex = false;
+      continue;
+    }
+    if (isIdentChar(ch)) {
+      const start = i;
+      i += 1;
+      while (i < len && isIdentChar(source[i]!)) i += 1;
+      const ident = source.slice(start, i);
+      if (ident === 'import' && prevToken !== '.') {
+        let j = i;
+        while (j < len) {
+          const jc = source[j]!;
+          const jn = source[j + 1];
+          if (jc === ' ' || jc === '\t' || jc === '\r' || jc === '\n') {
+            j += 1;
+          } else if (jc === '/' && jn === '/') {
+            j += 2;
+            while (j < len && source[j] !== '\n') j += 1;
+          } else if (jc === '/' && jn === '*') {
+            j += 2;
+            while (j < len && !(source[j] === '*' && source[j + 1] === '/')) j += 1;
+            j += 2;
+          } else {
+            break;
+          }
+        }
+        if (source[j] === '(') return true;
+      }
+      prevToken = ident;
+      canStartRegex = REGEX_PRECEDING_KEYWORDS.has(ident);
+      continue;
+    }
+    prevToken = ch;
+    canStartRegex = '(,=:[!&|?;{}+-*%^~<>'.includes(ch);
+    i += 1;
+  }
+  return false;
+}
+
 function validateAuditOrigin(originBase: string, allowLocalhost: boolean): string {
   const trimmed = originBase.trim().replace(/\/+$/g, '');
   if (trimmed === '') return '';
@@ -201,7 +379,7 @@ export async function auditAgenticSite(
   const hasBareImport = runtimeRes.ok
     ? /^\s*(?:import|export)\s*(?:[^'"]*from\s*)?['"][^./]/m.test(runtimeText)
     : true;
-  const hasDynamicImport = runtimeRes.ok ? /\bimport\s*\(/.test(runtimeText) : true;
+  const hasDynamicImport = runtimeRes.ok ? containsDynamicImport(runtimeText) : true;
   const hasPemKey = runtimeRes.ok
     ? /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:\\n|\r?\n)[A-Za-z0-9+/=]{16,}/.test(runtimeText)
     : true;

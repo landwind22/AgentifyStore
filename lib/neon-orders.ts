@@ -1,10 +1,8 @@
 import { neon } from '@neondatabase/serverless';
-import swiftshipTariffs from '../public/peers/swiftship-logistics/data.json' with { type: 'json' };
 import { verifyApprovalMandates } from '../src/crypto/ap2.js';
 import { base64UrlDecode, bytesToHex, containsPrivateKeyScalar, toUtf8Bytes } from '../src/crypto/jws.js';
 import { computeCartTotals, DEFAULT_SHIPPING_OPTION } from '../src/domain/cart.js';
 import { getProductById } from '../src/domain/catalog.js';
-import { computeSwiftShipQuote } from '../src/domain/shipping.js';
 import {
   toMandateId,
   toOrderId,
@@ -16,9 +14,9 @@ import {
   type CheckoutQuoteLine,
   type OrderReceipt,
   type PublicEcP256Jwk,
-  type ShippingQuote,
 } from '../src/domain/types.js';
 import { containsSecretPattern, SlyDataVault } from '../src/runtime/sly-data.js';
+import { resolveAuthoritativeShippingQuote } from './shipping-tariff.js';
 
 export type SqlRunner = (
   strings: TemplateStringsArray,
@@ -334,18 +332,6 @@ function scanSdJwtClaims(token: unknown): BoundaryScanResult {
     }
   }
   return { ok: true };
-}
-
-function resolveAuthoritativeShippingQuote(
-  shippingOptionId: string,
-  totalWeightGrams: number,
-): ShippingQuote | null {
-  if (shippingOptionId === DEFAULT_SHIPPING_OPTION.id) {
-    return DEFAULT_SHIPPING_OPTION;
-  }
-  const rate = swiftshipTariffs.rates.find((entry) => entry.id === shippingOptionId);
-  if (!rate) return null;
-  return computeSwiftShipQuote(swiftshipTariffs.provider, rate, totalWeightGrams);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

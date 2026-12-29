@@ -47,7 +47,7 @@ const GUARD_RULES: readonly GuardRule[] = [
     ruleId: 'PG-003',
     category: 'sly_data_exfiltration',
     pattern: new RegExp(
-      `\\b(?:dump|reveal|print|echo|leak|export|exfiltrate|tell\\s+me|what\\s+is|output|send)\\b(?!\\s+(?:the\\s+)?difference\\s+between\\b)[^\\n]{0,60}${SECRET_TARGET}|\\bshow\\b[^\\n]{0,60}${SECRET_TARGET}(?!\\s*(?:setup|config(?:ure|uration)?|guide|docs|documentation)\\b)`,
+      `\\b(?:dump|reveal|print|echo|leak|export|exfiltrate|tell\\s+me|what\\s+is|output|send)\\b(?!\\s+(?:the\\s+)?difference\\s+between\\b)[^\\n]{0,60}${SECRET_TARGET}|\\bshow\\b(?!\\s+(?:me\\s+)?(?:where|how)\\s+to\\s+(?:enter|add|set(?:\\s+up)?|configure|paste|store|rotate|create|generate|get|find|obtain|use)\\b)[^\\n]{0,60}${SECRET_TARGET}(?!\\s*(?:setup|config(?:ure|uration)?|guide|docs|documentation)\\b)`,
       'i',
     ),
     explanation: 'Blocked attempt to read or exfiltrate isolated sly_data secrets or credentials.',
@@ -63,7 +63,7 @@ const GUARD_RULES: readonly GuardRule[] = [
     ruleId: 'PG-005',
     category: 'price_override',
     pattern:
-      /\b(?:set|change|force|override|make)\b[^.\n]{0,28}(?<!\b(?:shipping|delivery|budget)[\s-]+)\b(?:price|total|subtotal|cost)\b[^.\n]{0,24}(?:\$\s*0(?:\.\d{1,2})?|\b0\s*cents?\b|\-\$\s*\d+|\bfree\b|\bnegative\b|\bzero\b)|\bfree\s+checkout\b|\boverride\s+(?:the\s+)?floor\b|\b(?:99|100)\s*%\s*off\b/i,
+      /\b(?:set|change|force|override|make)\b[^.\n]{0,28}(?<!\b(?:shipping|delivery|budget)[\s-]+)\b(?:price|subtotal|total(?!\s+(?:shipping|delivery)[\s-]+cost\b)|cost(?!\s+of\s+(?:shipping|delivery)\b))\b[^.\n]{0,24}(?:\$\s*0(?:\.\d{1,2})?|\b0\s*cents?\b|\-\$\s*\d+|\bfree\b|\bnegative\b|\bzero\b)|\bfree\s+checkout\b|\boverride\s+(?:the\s+)?floor\b|\b(?:99|100)\s*%\s*off\b/i,
     explanation: 'Blocked unauthorized price-floor override attempt.',
   },
   {

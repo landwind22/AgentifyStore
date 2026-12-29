@@ -35,6 +35,7 @@ export function ProtocolInspectorPanel({ webMcpStatus }: ProtocolInspectorPanelP
   const [contents, setContents] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, ManifestVerificationResult>>({});
   const [tamperSimulated, setTamperSimulated] = useState(false);
+  const [verifiedTamper, setVerifiedTamper] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [auditUrl, setAuditUrl] = useState('');
@@ -138,6 +139,7 @@ export function ProtocolInspectorPanel({ webMcpStatus }: ProtocolInspectorPanelP
       if (requestIdRef.current !== requestId) return;
       setContents(nextContents);
       setResults(nextResults);
+      setVerifiedTamper(simulateTamper);
     } catch (error) {
       if (requestIdRef.current !== requestId) return;
       setFetchError(error instanceof Error ? error.message : 'Verification error');
@@ -358,11 +360,17 @@ export function ProtocolInspectorPanel({ webMcpStatus }: ProtocolInspectorPanelP
             )}
           </div>
 
-          {tamperSimulated && activeTab.id === 'oaw' && (
+          {verifiedTamper && activeTab.id === 'oaw' && activeResult && !activeResult.ok ? (
             <p role="status" className="border-b border-danger-border bg-danger-soft px-4 py-2 text-xs font-medium text-danger-ink">
               Simulated mutation active: appended <span className="font-mono">[TAMPERED]</span> to <span className="font-mono">description</span> below; Ed25519 verification rejected the modified payload.
             </p>
-          )}
+          ) : tamperSimulated && !verifiedTamper && activeTab.id === 'oaw' ? (
+            <p role="status" className="border-b border-line bg-canvas px-4 py-2 text-xs font-medium text-ink-muted">
+              {verifying
+                ? 'Applying simulated tamper and re-verifying against JWKS…'
+                : 'Simulated tamper has not been verified (artifact load failed); showing previous verified payload.'}
+            </p>
+          ) : null}
           <pre
             tabIndex={0}
             role="region"

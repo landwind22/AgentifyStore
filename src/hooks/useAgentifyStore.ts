@@ -60,8 +60,10 @@ export function useAgentifyStore() {
   const [neonNotice, setNeonNotice] = useState<string | null>(null);
   const [receiptNeonSync, setReceiptNeonSync] = useState<{
     readonly state: 'idle' | 'syncing' | 'synced' | 'local' | 'error';
+    readonly orderId?: string;
     readonly message: string | null;
   }>({ state: 'idle', message: null });
+  const activeReceiptOrderIdRef = useRef<string | null>(null);
   const lastQuotesByOrderIdRef = useRef(new Map<string, CheckoutQuote>());
   const refreshSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -245,6 +247,7 @@ export function useAgentifyStore() {
   }, []);
 
   const clearCompletedReceipt = useCallback(() => {
+    activeReceiptOrderIdRef.current = null;
     setCompletedReceipt(null);
     setReceiptNeonSync({ state: 'idle', message: null });
   }, []);
@@ -430,8 +433,13 @@ export function useAgentifyStore() {
 
         const quoteSnapshot = pendingApproval.quote;
         const receiptSnapshot = result.receipt;
+        activeReceiptOrderIdRef.current = receiptSnapshot.orderId;
         lastQuotesByOrderIdRef.current.set(receiptSnapshot.orderId, quoteSnapshot);
-        setReceiptNeonSync({ state: 'syncing', message: 'Verifying & recording in Neon Postgres…' });
+        setReceiptNeonSync({
+          state: 'syncing',
+          orderId: receiptSnapshot.orderId,
+          message: 'Verifying & recording in Neon Postgres…',
+        });
         void syncOrderToNeon(quoteSnapshot, receiptSnapshot).then((sync) => {
           if (!mountedRef.current) return;
           if (sync.ok) {
@@ -445,23 +453,32 @@ export function useAgentifyStore() {
             setNeonOrders((prev) =>
               prev.some((o) => o.orderId === persisted.orderId) ? prev : [persisted, ...prev],
             );
-            setReceiptNeonSync({
-              state: 'synced',
-              message: `Verified & persisted in Neon Postgres 18 (${persisted.orderId})`,
-            });
+            if (activeReceiptOrderIdRef.current === receiptSnapshot.orderId) {
+              setReceiptNeonSync({
+                state: 'synced',
+                orderId: receiptSnapshot.orderId,
+                message: `Verified & persisted in Neon Postgres 18 (${persisted.orderId})`,
+              });
+            }
             setNeonNotice(`Order ${persisted.orderId} verified & persisted to Neon Postgres.`);
             void refreshNeonLedger();
           } else if (sync.state !== 'offline' && sync.state !== 'unconfigured') {
-            setReceiptNeonSync({
-              state: 'error',
-              message: sync.message ?? 'Order saved locally; Neon sync failed.',
-            });
+            if (activeReceiptOrderIdRef.current === receiptSnapshot.orderId) {
+              setReceiptNeonSync({
+                state: 'error',
+                orderId: receiptSnapshot.orderId,
+                message: sync.message ?? 'Order saved locally; Neon sync failed.',
+              });
+            }
             setNeonNotice(sync.message ?? 'Order saved locally; Neon sync failed.');
           } else {
-            setReceiptNeonSync({
-              state: 'local',
-              message: 'Saved in local IndexedDB ledger.',
-            });
+            if (activeReceiptOrderIdRef.current === receiptSnapshot.orderId) {
+              setReceiptNeonSync({
+                state: 'local',
+                orderId: receiptSnapshot.orderId,
+                message: 'Saved in local IndexedDB ledger.',
+              });
+            }
             setNeonNotice(null);
           }
         });

@@ -21,12 +21,20 @@ describe('Remote /mcp JSON-RPC 2.0 endpoint', () => {
     expect(opt.status).toBe(204);
     expect(opt.headers.get('access-control-allow-origin')).toBe('*');
 
-    const getRes = await mcpGet();
+    const getRes = await mcpGet(new Request('https://example.test/mcp'));
     expect(getRes.status).toBe(200);
     const meta = (await getRes.json()) as { protocolVersion: string; tools: string[]; resources: string[] };
     expect(meta.protocolVersion).toBe(MCP_PROTOCOL_VERSION);
     expect(meta.tools).toEqual(['search_catalog', 'evaluate_negotiation', 'verify_checkout_quote']);
     expect(meta.resources).toEqual(['catalog://products']);
+
+    const sseRes = await mcpGet(
+      new Request('https://example.test/mcp', {
+        headers: { Accept: 'text/event-stream' },
+      }),
+    );
+    expect(sseRes.status).toBe(405);
+    expect(sseRes.headers.get('allow')).toBe('POST, OPTIONS');
 
     const init = await mcpPost(
       new Request('https://example.test/mcp', {
@@ -46,7 +54,7 @@ describe('Remote /mcp JSON-RPC 2.0 endpoint', () => {
         body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
       }),
     );
-    expect(notify.status).toBe(204);
+    expect(notify.status).toBe(202);
 
     const search = await handleMcpJsonRpc({
       jsonrpc: '2.0',
@@ -96,11 +104,46 @@ describe('Remote /mcp JSON-RPC 2.0 endpoint', () => {
       method: 'tools/call',
       params: {
         name: 'verify_checkout_quote',
-        arguments: { cartItems: [{ productId: 'prod_fido_key_p2', quantity: 1 }], shippingCents: 605 },
+        arguments: {
+          cartItems: [{ productId: 'prod_fido_key_p2', quantity: 1 }],
+          shippingOptionId: 'eco_ground',
+          shippingCents: 605,
+        },
       },
     });
     expect((quote?.['result'] as { structuredContent: { ok: boolean; quoteHash: string } }).structuredContent.ok).toBe(true);
     expect((quote?.['result'] as { structuredContent: { quoteHash: string } }).structuredContent.quoteHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const tamperedShip = await handleMcpJsonRpc({
+      jsonrpc: '2.0',
+      id: 41,
+      method: 'tools/call',
+      params: {
+        name: 'verify_checkout_quote',
+        arguments: { cartItems: [{ productId: 'prod_fido_key_p2', quantity: 1 }], shippingCents: 605 },
+      },
+    });
+    expect((tamperedShip?.['result'] as { structuredContent: { ok: boolean; code: string } }).structuredContent).toMatchObject({
+      ok: false,
+      code: 'QUOTE_TAMPERED',
+    });
+
+    const authShip = await handleMcpJsonRpc({
+      jsonrpc: '2.0',
+      id: 42,
+      method: 'tools/call',
+      params: {
+        name: 'verify_checkout_quote',
+        arguments: {
+          cartItems: [{ productId: 'prod_fido_key_p2', quantity: 1 }],
+          shippingOptionId: 'eco_ground',
+        },
+      },
+    });
+    expect((authShip?.['result'] as { structuredContent: { ok: boolean; quote: { shippingCents: number } } }).structuredContent).toMatchObject({
+      ok: true,
+      quote: { shippingCents: 605 },
+    });
 
     const missingMandate = await handleMcpJsonRpc({
       jsonrpc: '2.0',
@@ -163,6 +206,25 @@ describe('Remote /mcp JSON-RPC 2.0 endpoint', () => {
 
     const badMethod = await handleMcpJsonRpc({ jsonrpc: '2.0', id: 5, method: 'unknown/op' });
     expect((badMethod?.['error'] as { code: number }).code).toBe(-32601);
+
+    const nullProtoMethod = await handleMcpJsonRpc({ jsonrpc: '2.0', id: 50, method: { toString: null } });
+    expect((nullProtoMethod?.['error'] as { code: number }).code).toBe(-32600);
+
+    const nullProtoTool = await handleMcpJsonRpc({
+      jsonrpc: '2.0',
+      id: 51,
+      method: 'tools/call',
+      params: { name: { toString: null }, arguments: {} },
+    });
+    expect((nullProtoTool?.['error'] as { code: number }).code).toBe(-32602);
+
+    const nullProtoUri = await handleMcpJsonRpc({
+      jsonrpc: '2.0',
+      id: 52,
+      method: 'resources/read',
+      params: { uri: { toString: null } },
+    });
+    expect((nullProtoUri?.['error'] as { code: number }).code).toBe(-32602);
 
     const injectedNeg = await handleMcpJsonRpc({
       jsonrpc: '2.0',

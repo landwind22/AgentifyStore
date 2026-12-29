@@ -38,7 +38,7 @@ Built for the **Open Agentic Web Challenge** (MIT License).
 │  - /runtime.js (zero-dependency ESM browser runtime)              │
 │  - /networks/agentify_store.{hocon,network.json}                  │
 │  - /.well-known/{jwks,agent-card,ai-catalog,ard,agentfacts}.json  │
-│  - /.well-known/ucp (UCP 2026-08-25 capabilities + a2a/mcp refs)  │
+│  - /.well-known/ucp (UCP 2026-08-25 capabilities + embedded/mcp)    │
 │  - /peers/{swiftship-logistics,veritrust-reviews}/*               │
 │  - /mcp & /api/mcp (live remote MCP JSON-RPC 2.0 endpoint)        │
 │  - /api/health & /api/orders (Neon Postgres 18 AP2 audit ledger)  │
@@ -59,9 +59,9 @@ Built for the **Open Agentic Web Challenge** (MIT License).
 | **Cognizant Neuro SAN** | Declarative HOCON compiled to validated DAG + Prepare/Reason/Evaluate browser loop + Python `CodedTool` parity | `/networks/agentify_store.hocon`, `/networks/agentify_store.network.json`, `server/coded_tools/` |
 | **Mozilla Otari** | BYOK virtual key (`otk_...` / `otari-mk-...`), `/api/v1/chat/completions` normalization, SSRF-validated endpoint save, pre-flight spend cap, failover chain, cache | Otari Control Plane tab (`src/runtime/otari.ts`) |
 | **A2A Agent Card + JWS** | RFC 8785 JCS canonicalization + RFC 7515 Ed25519 JWS signatures verified via Web Crypto | `/.well-known/agent-card.json`, `/.well-known/jwks.json` |
-| **Universal Commerce Protocol** | UCP `2026-08-25` shopping capabilities (`catalog`, `checkout`, `discount`, `fulfillment`, `ap2_mandate`) with `embedded`, `a2a`, and live `mcp` transports | `/.well-known/ucp` |
-| **FIDO Alliance AP2** | ECDSA P-256 signed `CheckoutMandateSdJwt` + `PaymentMandateSdJwt` verified deterministically locally & server-side with Neon Postgres 18 replay guard + atomic rate limiting | `src/crypto/ap2.ts`, `lib/neon-orders.ts`, `/api/orders` |
-| **MIT NANDA / AI Catalog / ARD 1.0** | Federated resource discovery descriptors + NandaIndex URN handle (also emitted by Store Generator for 12/12 conformance) | `/.well-known/ai-catalog.json`, `/.well-known/ard.json` |
+| **Universal Commerce Protocol** | UCP `2026-08-25` shopping capabilities (`catalog`, `checkout`, `discount`, `fulfillment`, `ap2_mandate`) with `embedded` and live `mcp` transports | `/.well-known/ucp` |
+| **FIDO Alliance AP2** | ECDSA P-256 signed `CheckoutMandateSdJwt` + `PaymentMandateSdJwt` verified deterministically locally & server-side with Neon Postgres 18 replay guard + atomic rate limiting (`npm run db:migrate` creates `ap2_orders` & `api_rate_limits`) | `src/crypto/ap2.ts`, `lib/neon-orders.ts`, `/api/orders` |
+| **MIT NANDA / AI Catalog / ARD 1.0** | Federated resource discovery descriptors + NandaIndex URN handle (also emitted by Store Generator for 12/12 conformance once `/runtime.js` and wildcard CORS are deployed) | `/.well-known/ai-catalog.json`, `/.well-known/ard.json` |
 | **AgentFacts (KYA)** | 10-category signed agent transparency metadata | `/.well-known/agentfacts.json` |
 | **W3C WebMCP (late-2026)** | `document.modelContext.registerTool` (`navigator.modelContext` alias fallback) with `AbortSignal` teardown, strict input validation, trace logging, and declarative HTML form (`toolname`/`tooldescription`/`toolautosubmit`) | `src/runtime/webmcp.ts`, `StorefrontCatalog` |
 | **MCP (JSON-RPC 2.0)** | Live Vercel remote Streamable HTTP MCP endpoint (`/mcp` → `api/mcp.ts`) + zero-dependency Python stdio/HTTP parity server exposing catalog, negotiation, and quote tools | `/mcp`, `api/mcp.ts`, `server/mcp_server.py` |
@@ -143,7 +143,8 @@ AGENTIFY_SIGNING_JWK='{"kty":"OKP","crv":"Ed25519",...}' npm run build:artifacts
 
 ## Deployment (Vercel / Cloudflare Pages)
 
-- **Vercel**: `vercel.json` is pre-configured with CORS headers, explicit MIME types (`application/ai-catalog+json`, `application/json`, `application/javascript`), and SPA rewrites that never shadow `/.well-known/*`, `/agent-manifest.json`, `/links.json`, `/runtime.js`, `/networks/*`, or `/peers/*`. Run `vercel --prod`.
+- **Database Migration (Required Before Deploying):** Run `npm run db:migrate` against your target `DATABASE_URL` before `vercel --prod` so both `ap2_orders` and `api_rate_limits` exist (the Vercel build does not run migrations automatically). Afterward, verify `GET /api/health` returns HTTP `200` with both tables confirmed.
+- **Vercel**: `vercel.json` is pre-configured with CORS headers, explicit MIME types (`application/ai-catalog+json`, `application/json`, `application/javascript`), and SPA rewrites that never shadow `/.well-known/*`, `/agent-manifest.json`, `/links.json`, `/runtime.js`, `/networks/*`, `/peers/*`, or `/mcp`. Run `vercel --prod`.
 - **Cloudflare Pages**: Build command `npm run build`, output directory `dist`.
 
 ## Devpost Submission Kit

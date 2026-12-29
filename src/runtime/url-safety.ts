@@ -12,12 +12,26 @@ export function isLoopbackHost(hostname: string): boolean {
   return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '0:0:0:0:0:0:0:1';
 }
 
+function parseIpv4(ip: string): [number, number, number, number] | null {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!match) return null;
+  const a = Number(match[1]);
+  const b = Number(match[2]);
+  const c = Number(match[3]);
+  const d = Number(match[4]);
+  if (a > 255 || b > 255 || c > 255 || d > 255) return null;
+  return [a, b, c, d];
+}
+
 function isPrivateIpv4(ip: string): boolean {
-  if (/^(?:127|10|0)\./.test(ip) || /^192\.168\./.test(ip) || /^169\.254\./.test(ip)) return true;
-  const m172 = /^172\.(\d{1,3})\./.exec(ip);
-  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
-  const m100 = /^100\.(\d{1,3})\./.exec(ip);
-  return Boolean(m100 && Number(m100[1]) >= 64 && Number(m100[1]) <= 127);
+  const octets = parseIpv4(ip);
+  if (!octets) return false;
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return a === 100 && b >= 64 && b <= 127;
 }
 
 function parseIpv6(raw: string): number[] | null {

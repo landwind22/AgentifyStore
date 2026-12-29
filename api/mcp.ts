@@ -18,7 +18,14 @@ export async function OPTIONS(): Promise<Response> {
   return new Response(null, { status: 204, headers: BASE_HEADERS });
 }
 
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
+  const accept = (request.headers.get('accept') ?? '').toLowerCase();
+  if (accept.includes('text/event-stream')) {
+    return new Response(null, {
+      status: 405,
+      headers: { ...BASE_HEADERS, Allow: 'POST, OPTIONS' },
+    });
+  }
   return Response.json(
     {
       name: 'agentifystore-mcp',
@@ -48,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const response = await handleMcpJsonRpc(parsed.body);
   if (response === null) {
-    return new Response(null, { status: 204, headers: BASE_HEADERS });
+    return new Response(null, { status: 202, headers: BASE_HEADERS });
   }
   return Response.json(response, { status: 200, headers: BASE_HEADERS });
 }

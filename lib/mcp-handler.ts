@@ -20,6 +20,7 @@ import {
 } from '../src/domain/types.js';
 import { inspectPromptForInjection } from '../src/runtime/guardrails.js';
 import { containsSecretPattern, SlyDataVault } from '../src/runtime/sly-data.js';
+import { resolveAuthoritativeShippingQuote } from './shipping-tariff.js';
 
 export const MCP_PROTOCOL_VERSION = '2025-11-25';
 
@@ -230,7 +231,11 @@ function runEvaluateNegotiation(args: Record<string, unknown>): Record<string, u
 }
 
 async function runVerifyCheckoutQuote(args: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const action = args['action'] === undefined ? 'verify_quote' : String(args['action']);
+  const rawAction = args['action'];
+  if (rawAction !== undefined && typeof rawAction !== 'string') {
+    return { ok: false, message: 'action must be a string.' };
+  }
+  const action = rawAction ?? 'verify_quote';
   if (action === 'finalize_checkout') {
     const bundle = args['mandateBundle'];
     const quoteHash = args['quoteHash'];
@@ -265,10 +270,6 @@ async function runVerifyCheckoutQuote(args: Record<string, unknown>): Promise<Re
   if (!cartItems) {
     return { ok: false, message: 'cartItems must be a list.' };
   }
-  const rawShipping = args['shippingCents'] === undefined ? DEFAULT_SHIPPING_OPTION.priceCents : args['shippingCents'];
-  if (typeof rawShipping !== 'number' || !Number.isSafeInteger(rawShipping)) {
-    return { ok: false, message: 'shippingCents must be a safe integer.' };
-  }
   const rawNegotiated = args['negotiatedDiscountCents'] === undefined ? 0 : args['negotiatedDiscountCents'];
   if (typeof rawNegotiated !== 'number' || !Number.isSafeInteger(rawNegotiated)) {
     return { ok: false, message: 'negotiatedDiscountCents must be a safe integer.' };
@@ -279,7 +280,45 @@ async function runVerifyCheckoutQuote(args: Record<string, unknown>): Promise<Re
     return { ok: false, message: 'Cart is empty.' };
   }
 
-  const shippingCents = Math.max(0, rawShipping);
+  const rawShippingOptionId = args['shippingOptionId'];
+  if (rawShippingOptionId !== undefined && typeof rawShippingOptionId !== 'string') {
+    return { ok: false, message: 'shippingOptionId must be a string.' };
+  }
+  const shippingOptionId = rawShippingOptionId ?? DEFAULT_SHIPPING_OPTION.id;
+  const authoritativeShipping = resolveAuthoritativeShippingQuote(
+    shippingOptionId,
+    baseTotals.totalWeightGrams,
+  );
+  if (!authoritativeShipping) {
+    return { ok: false, message: `Unknown shippingOptionId '${shippingOptionId}'.` };
+  }
+
+  if (args['shippingCents'] !== undefined) {
+    if (typeof args['shippingCents'] !== 'number' || !Number.isSafeInteger(args['shippingCents'])) {
+      return { ok: false, message: 'shippingCents must be a safe integer.' };
+    }
+    if (args['shippingCents'] !== authoritativeShipping.priceCents) {
+      return {
+        ok: false,
+        code: 'QUOTE_TAMPERED',
+        message: `shippingCents ${args['shippingCents']} does not match authoritative tariff ${authoritativeShipping.priceCents} for '${authoritativeShipping.id}'.`,
+      };
+    }
+  }
+  if (args['shippingLabel'] !== undefined) {
+    if (typeof args['shippingLabel'] !== 'string') {
+      return { ok: false, message: 'shippingLabel must be a string.' };
+    }
+    if (args['shippingLabel'] !== authoritativeShipping.label) {
+      return {
+        ok: false,
+        code: 'QUOTE_TAMPERED',
+        message: `shippingLabel does not match authoritative tariff for '${authoritativeShipping.id}'.`,
+      };
+    }
+  }
+
+  const shippingCents = authoritativeShipping.priceCents;
   const taxCents = baseTotals.taxableCents > 0 ? Math.round((baseTotals.taxableCents * TAX_RATE_BPS) / 10000) : 0;
   const totalCents = baseTotals.taxableCents + taxCents + shippingCents;
   if (!Number.isSafeInteger(totalCents)) {
@@ -309,8 +348,8 @@ async function runVerifyCheckoutQuote(args: Record<string, unknown>): Promise<Re
     subtotalCents: baseTotals.subtotalCents,
     bundleDiscountCents: baseTotals.bundleDiscountCents,
     negotiatedDiscountCents: baseTotals.negotiatedDiscountCents,
-    shippingOptionId: typeof args['shippingOptionId'] === 'string' ? args['shippingOptionId'] : DEFAULT_SHIPPING_OPTION.id,
-    shippingLabel: typeof args['shippingLabel'] === 'string' ? args['shippingLabel'] : DEFAULT_SHIPPING_OPTION.label,
+    shippingOptionId: authoritativeShipping.id,
+    shippingLabel: authoritativeShipping.label,
     shippingCents,
     taxCents,
     totalCents,
@@ -332,11 +371,13 @@ export async function handleMcpJsonRpc(request: unknown): Promise<Record<string,
   }
   const method = request['method'];
   const hasId = Object.hasOwn(request, 'id');
-  if (!hasId && typeof method === 'string' && method.startsWith('notifications/')) {
+  const reqId = request['id'] ?? null;
+  if (typeof method !== 'string') {
+    return rpcError(reqId, -32600, 'Invalid Request: method must be a string');
+  }
+  if (!hasId && method.startsWith('notifications/')) {
     return null;
   }
-
-  const reqId = request['id'] ?? null;
   const scan = scanMcpPayload(request);
   if (!scan.ok) {
     return rpcError(reqId, -32602, scan.message);
@@ -382,8 +423,10 @@ export async function handleMcpJsonRpc(request: unknown): Promise<Record<string,
         out = runEvaluateNegotiation(args);
       } else if (name === 'verify_checkout_quote') {
         out = await runVerifyCheckoutQuote(args);
+      } else if (typeof name !== 'string') {
+        return rpcError(reqId, -32602, 'Tool name must be a string');
       } else {
-        return rpcError(reqId, -32602, `Unknown tool: ${String(name)}`);
+        return rpcError(reqId, -32602, `Unknown tool: ${name}`);
       }
       return {
         jsonrpc: '2.0',
@@ -416,6 +459,9 @@ export async function handleMcpJsonRpc(request: unknown): Promise<Record<string,
 
   if (method === 'resources/read') {
     const uri = params['uri'];
+    if (typeof uri !== 'string') {
+      return rpcError(reqId, -32602, 'Resource uri must be a string');
+    }
     if (uri === 'catalog://products') {
       return {
         jsonrpc: '2.0',
@@ -431,8 +477,8 @@ export async function handleMcpJsonRpc(request: unknown): Promise<Record<string,
         },
       };
     }
-    return rpcError(reqId, -32002, `Unknown resource: ${String(uri)}`);
+    return rpcError(reqId, -32002, `Unknown resource: ${uri}`);
   }
 
-  return rpcError(reqId, -32601, `Method not found: ${String(method)}`);
+  return rpcError(reqId, -32601, `Method not found: ${method}`);
 }

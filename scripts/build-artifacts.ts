@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { compileNeuroSanNetwork } from '../src/compiler/neuro-san';
+import { parseEnvLocalLine } from './env-local-parse';
 import {
   exportPublicJwk,
   generateEd25519KeyPair,
@@ -19,23 +20,10 @@ function loadEnvLocal(): void {
   if (!existsSync(envPath)) return;
   const lines = readFileSync(envPath, 'utf-8').split(/\r?\n/);
   for (const line of lines) {
-    let trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    if (trimmed.startsWith('export ')) trimmed = trimmed.slice('export '.length).trim();
-    const eq = trimmed.indexOf('=');
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || process.env[key] !== undefined) continue;
-    let value = trimmed.slice(eq + 1).trim();
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    } else {
-      const commentIdx = value.indexOf(' #');
-      if (commentIdx !== -1) value = value.slice(0, commentIdx).trim();
-    }
+    const entry = parseEnvLocalLine(line);
+    if (!entry) continue;
+    const [key, value] = entry;
+    if (process.env[key] !== undefined) continue;
     process.env[key] = value;
   }
 }
@@ -450,13 +438,6 @@ async function main(): Promise<void> {
               transport: 'embedded',
               endpoint: '/runtime.js',
               schema: '/agent-manifest.json',
-            },
-            {
-              version: '2026-08-25',
-              spec: 'https://ucp.dev/specs/shopping/a2a',
-              transport: 'a2a',
-              endpoint: '/.well-known/agent-card.json',
-              schema: '/.well-known/agent-card.json',
             },
             {
               version: '2026-08-25',

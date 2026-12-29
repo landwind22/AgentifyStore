@@ -590,8 +590,26 @@ describe('Neon AP2 order & replay ledger', () => {
     ]);
     expect(blocked).toEqual({ allowed: false, remaining: 0, retryAfterSeconds: 42 });
 
-    delete process.env['DATABASE_URL'];
-    const emptyLimit = await ordersGet(new Request('https://example.test/api/orders?limit='));
-    expect(emptyLimit.status).toBe(200);
+    const listVerifiedOrdersMock = vi.fn(async () => []);
+    process.env['DATABASE_URL'] = 'postgres://user:pass@localhost/neondb';
+    try {
+      vi.resetModules();
+      vi.doMock('../lib/neon-orders.js', async () => {
+        const actual = await vi.importActual<typeof import('../lib/neon-orders.js')>('../lib/neon-orders.js');
+        return {
+          ...actual,
+          isNeonConfigured: () => true,
+          listVerifiedOrders: listVerifiedOrdersMock,
+        };
+      });
+      const { GET: mockedOrdersGet } = await import('../api/orders.js');
+      const emptyLimit = await mockedOrdersGet(new Request('https://example.test/api/orders?limit='));
+      expect(emptyLimit.status).toBe(200);
+      expect(listVerifiedOrdersMock).toHaveBeenCalledWith(20);
+    } finally {
+      vi.doUnmock('../lib/neon-orders.js');
+      vi.resetModules();
+      delete process.env['DATABASE_URL'];
+    }
   });
 });

@@ -12,13 +12,6 @@
         },
         {
           "version": "2026-08-25",
-          "spec": "https://ucp.dev/specs/shopping/a2a",
-          "transport": "a2a",
-          "endpoint": "/.well-known/agent-card.json",
-          "schema": "/.well-known/agent-card.json"
-        },
-        {
-          "version": "2026-08-25",
           "spec": "https://ucp.dev/specs/shopping/mcp",
           "transport": "mcp",
           "endpoint": "https://agentifystore.vercel.app/mcp",
@@ -93,7 +86,7 @@
   "signatures": [
     {
       "protected": "eyJhbGciOiJFZERTQSIsImNhbm9uIjoiamNzLXJmYzg3ODUiLCJpYXQiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiIsImtpZCI6ImFnZW50aWZ5c3RvcmUtZGVtby0yMDI2LTEyIiwidHlwIjoiSldTIn0",
-      "signature": "FqN_N0Ba_xWyA4F4V1LSHxjEZDaFuILSJMgrNIQvqKG07S7Zg0br8_bOIAaig_CGamZkBaGbwEp74NJbn8E1AA"
+      "signature": "54gdYWFTBKLAThZa4dQV0NyeOHn6D3tJamEPETJr20B5cTHeFYPEi8jV0ps_9_EcK62lyz2iYivb9SakFBYIBg"
     }
   ]
 }
